@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Countdown</title>
+<style>
+  :root{
+    --bg:#0b0b0c;
+    --fg:#f6f7fb;
+    --accent: currentColor;
+    --radius: 18px;
+    --gap: 14px;
+    --font: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+  }
+  html,body{
+    height:100%;
+  }
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--fg);
+    font-family:var(--font);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  .wrap{
+    width:100%;
+    max-width:820px;
+    padding:20px;
+    box-sizing:border-box;
+  }
+  .title{
+    text-align:center;
+    font-weight:700;
+    margin:0 0 14px 0;
+    letter-spacing:.2px;
+  }
+  .row{
+    display:grid;
+    grid-auto-flow:column;
+    grid-auto-columns:1fr;
+    gap:var(--gap);
+  }
+  .tile{
+    background:rgba(255,255,255,.06);
+    border:1px solid rgba(255,255,255,.08);
+    border-radius:var(--radius);
+    padding:16px 12px;
+    text-align:center;
+    box-shadow: 0 1px 0 rgba(255,255,255,.04) inset, 0 8px 24px rgba(0,0,0,.25);
+  }
+  .num{
+    font-variant-numeric: tabular-nums lining-nums;
+    font-weight:800;
+    line-height:1;
+    letter-spacing: .5px;
+  }
+  .lab{
+    opacity:.9;
+    font-weight:600;
+    margin-top:8px;
+    letter-spacing:.3px;
+  }
+  .lg .title{font-size:28px}
+  .lg .num{font-size:54px}
+  .lg .lab{font-size:14px}
+  .md .title{font-size:22px}
+  .md .num{font-size:40px}
+  .md .lab{font-size:13px}
+  .sm .title{font-size:18px}
+  .sm .num{font-size:32px}
+  .sm .lab{font-size:12px}
+  .end{
+    text-align:center;
+    font-weight:700;
+    font-size:20px;
+    padding:16px;
+    background:rgba(255,255,255,.06);
+    border:1px solid rgba(255,255,255,.08);
+    border-radius:var(--radius);
+  }
+</style>
+</head>
+<body>
+<div id="app" class="wrap md">
+  <h1 class="title" id="title"></h1>
+  <div class="row" id="row" aria-live="polite" aria-atomic="true"></div>
+  <div id="end" class="end" style="display:none;"></div>
+</div>
+
+<script>
+(function(){
+  const params = new URLSearchParams(window.location.search);
+  const title = params.get('title') || '';
+  const locale = (params.get('locale') || 'fr').toLowerCase();
+  const show = (params.get('show') || 'dhms').toLowerCase();
+  const bg = params.get('bg'); const fg = params.get('fg');
+  const size = (params.get('size') || 'md').toLowerCase();
+  const endText = params.get('endText') || (locale.startsWith('fr') ? "C'est parti !" : "Time's up!");
+
+  const pad = n => String(n).padStart(2,'0');
+
+  const labels = {
+    fr: {d:'Jours', h:'Heures', m:'Minutes', s:'Secondes'},
+    en: {d:'Days',  h:'Hours',  m:'Minutes', s:'Seconds'}
+  };
+  const L = labels[locale.startsWith('en') ? 'en' : 'fr'];
+
+  if(bg) document.documentElement.style.setProperty('--bg', bg);
+  if(fg){ document.documentElement.style.setProperty('--fg', fg); document.documentElement.style.setProperty('--accent', fg); }
+  const app = document.getElementById('app');
+  app.classList.remove('sm','md','lg');
+  app.classList.add(size==='lg'?'lg':(size==='sm'?'sm':'md'));
+
+  const tEl = document.getElementById('title');
+  if(title){ tEl.textContent = decodeURIComponent(title); } else { tEl.style.display='none'; }
+
+  let targetStr = params.get('target');
+  if(!targetStr){
+    document.getElementById('row').innerHTML = '<div class="end">Missing "target" parameter</div>';
+    return;
+  }
+  try { targetStr = decodeURIComponent(targetStr); } catch(e){}
+  const target = new Date(targetStr);
+  if(isNaN(target.getTime())){
+    document.getElementById('row').innerHTML = '<div class="end">Invalid target date</div>';
+    return;
+  }
+
+  const row = document.getElementById('row');
+  const order = Array.from(show).filter(c => 'dhms'.includes(c));
+  const makeTile = (key, label) => {
+    const tile = document.createElement('div'); tile.className='tile';
+    const num = document.createElement('div'); num.className='num'; num.id='n_'+key; num.textContent='--';
+    const lab = document.createElement('div'); lab.className='lab'; lab.textContent=label;
+    tile.appendChild(num); tile.appendChild(lab); return tile;
+  };
+  order.forEach(k => {
+    const labelMap = {d:L.d, h:L.h, m:L.m, s:L.s};
+    row.appendChild(makeTile(k, labelMap[k]));
+  });
+
+  const endEl = document.getElementById('end');
+
+  function render(){
+    const now = new Date();
+    let diff = Math.max(0, target.getTime() - now.getTime());
+    const totalSec = Math.floor(diff / 1000);
+
+    const d = Math.floor(totalSec / 86400);
+    const h = Math.floor((totalSec % 86400) / 3600);
+    const m = Math.floor((totalSec % 3600) / 60);
+    const s = Math.floor(totalSec % 60);
+
+    const map = {d, h, m, s};
+    order.forEach(k => {
+      const el = document.getElementById('n_'+k);
+      if(el){
+        if(k==='d'){ el.textContent = d; }
+        else { el.textContent = pad(map[k]); }
+      }
+    });
+
+    if(diff <= 0){
+      clearInterval(timer);
+      row.style.display='none';
+      endEl.textContent = endText;
+      endEl.style.display='block';
+    }
+  }
+
+  render();
+  const timer = setInterval(render, 1000);
+})();
+</script>
+</body>
+</html>
